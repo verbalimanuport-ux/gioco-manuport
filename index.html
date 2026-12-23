@@ -3382,7 +3382,7 @@ L3.autoStep = function (dt) {
 { const u3 = L3.update; L3.update = function (dt) { if (!this.auto) return u3.call(this, dt); this.t += dt; if (!this.tickTime(dt)) return; this.mwait = 999; this.updMover(0); this.autoStep(dt); }; }
 L3.tap = function () { if (this.auto && this.ph === 'panel' && this.pstep === 1) this.auto.tapped = true; };
 { const dp = L3.drawPanel; L3.drawPanel = function () {
-    if (!this.auto) return dp.call(this);
+    if (!this.auto || !chosen.secret) return dp.call(this);
     panel16(92, 40, 200, 96, GOLD);
     txtFancy('PANNELLO DEL CAPO', W / 2, 46, 1, '#ffe680', '#c99a00', '#000', 0);
     txt('RALLA', 104, 62, '#aaa'); rect(140, 62, 140, 7, '#333'); rect(140, 62, Math.round(140 * this.ralla), 7, '#ffae00');
@@ -3392,7 +3392,7 @@ L3.tap = function () { if (this.auto && this.ph === 'panel' && this.pstep === 1)
   }; }
 { const d3 = L3.draw; L3.draw = function () {
     d3.call(this);
-    if (!this.auto) return;
+    if (!this.auto || !chosen.secret) return;
     rect(0, 18, W, 11, '#1a1000'); txtFancy('IL TRATTORE HA PAURA DI TE: FA TUTTO DA SOLO!', W / 2, 20, 1, '#ffe680', '#c99a00', '#000', 0);
     const cx = 26, cy = 186; chibi(cx, cy, this.t, false, '#000', true);
     rect(cx + 6, cy - 7, 4, 4, '#fff'); rect(cx + 7, cy - 7, 2, 1, '#6b3b1a');
@@ -4303,6 +4303,82 @@ function liveAdmin() {
   render();
 }
 const QS = new URLSearchParams(location.search);
+
+/* ================= NON TECNICO ancora piu' facile: si punta a farli vincere ================= */
+/* --- corsa: strada piu' corta, meta' traffico, resta in corsia da solo, le botte non fermano --- */
+const EASY_START = 330; // segmento di partenza: il NON TECNICO fa circa meta' strada
+{ const e = Drive.enter; Drive.enter = function () {
+    e.call(this); if (!EASY()) return;
+    this.pos = EASY_START * P3.segL; this.time = lvlTime(55, 15);
+    const pz = this.pos + P3.playerZ;
+    this.cars = this.cars.filter((c, i) => c.z > pz + 2500 && i % 2 === 0); this.cars.forEach(c => { c.sp *= 0.85; });
+    this.items = this.items.filter(it => it.z > pz + 400);
+  }; }
+{ const c = Drive.crash; Drive.crash = function (push) {
+    const sp = this.speed, inv = this.inv; c.call(this, push * (EASY() ? 0.5 : 1));
+    if (EASY() && inv <= 0) { this.speed = Math.max(this.speed, sp * 0.75); }
+  }; }
+{ const u = Drive.update; Drive.update = function (dt) {
+    u.call(this, dt);
+    if (!EASY() || state !== Drive || this.cd > 0) return;
+    const ps = segAt(this.pos + P3.playerZ), sp = this.speed / 4300;
+    this.x += dt * 2 * sp * sp * ps.curve * 0.22;          // le curve non ti portano fuori
+    if (!held('left') && !held('right')) {                  // senza toccare resta al centro della corsia
+      let best = LANES3[0]; for (const l of LANES3) if (Math.abs(l - this.x) < Math.abs(best - this.x)) best = l;
+      this.x += (best - this.x) * Math.min(1, dt * 2.5);
+    }
+    this.x = Math.max(-0.95, Math.min(0.95, this.x));
+  }; }
+/* --- riparazione: 3 guasti invece di 4 --- */
+{ const e = L2.enter; L2.enter = function () { e.call(this); if (EASY() && this.faults.length > 3) { this.faults = this.faults.slice(0, 3); if (!this.faults.some(f => f.name === 'BATTERIE')) this.faults[0] = E_FAULTS.batt(); } }; }
+/* --- porto: il YT guida da solo, tu fai solo le azioni del tecnico --- */
+{ const e = L3.enter; L3.enter = function () {
+    e.call(this); if (!EASY()) return;
+    const idx = L3_LAYOUTS.indexOf(this.L), mir = idx >= 2;
+    this.auto = { i: 0, wait: 1.2, easy: true, wps: WP3[idx % 2].map(w => (w.kp || w.bay) ? Object.assign({}, w) : { x: mir ? W - w.x : w.x, y: w.y, h: w.h === undefined ? undefined : (mir ? wrapA(Math.PI - w.h) : w.h) }) };
+    this.mwait = 999; this.guide = null; this.need = null;
+  }; }
+const pushHold = () => held('up') || held('down') || holdOk() || pointers.size > 0;
+{ const as = L3.autoStep; L3.autoStep = function (dt) {
+    const A = this.auto; if (!A.easy) return as.call(this, dt);
+    if (this.ph === 'raise') { // aggancio fatto: la ralla la alzi tu
+      this.need = 'up';
+      if (held('up') || holdOk() || pointers.size > 0) { this.ralla = Math.min(1, this.ralla + dt * 0.8); if (Math.floor(this.t * 8) % 2) sfx('type'); }
+      if (this.ralla >= 1) { this.ph = 'drive'; A.wait = 0.4; this.need = null; this.good('RALLA SU! ORA LO PORTA LUI'); }
+      return;
+    }
+    if (this.ph === 'panel' && this.pstep === 0) { // appoggio: la ralla la abbassi tu
+      this.need = 'down';
+      if (held('down') || holdOk() || pointers.size > 0) { this.ralla = Math.max(0, this.ralla - dt * 0.7); if (Math.floor(this.t * 8) % 2) sfx('type'); }
+      if (this.ralla <= 0) { this.pstep = 1; this.need = 'both'; this.relT = 0.35; }
+      return;
+    }
+    if (this.ph === 'panel' && this.pstep === 1) { // i due pulsanti insieme
+      this.need = 'both'; if (this.relT > 0) { this.relT -= dt; return; }
+      if (JP.ok || (held('left') && held('right')) || A.tapped) { A.tapped = false; this.pstep = 2; this.coupled = false; this.need = null; sfx('air'); this.good('SGANCIATO! PROCEDURA GIUSTA!'); A.wait = 0.7; }
+      return;
+    }
+    as.call(this, dt);
+  }; }
+{ const tp = L3.tap; L3.tap = function (x, y) { if (this.auto && this.auto.easy && this.ph === 'panel' && this.pstep === 1 && !(this.relT > 0) && !inR(x, y, HELP_R)) { this.auto.tapped = true; return; } tp.call(this, x, y); }; }
+{ const dr = L3.draw; L3.draw = function () {
+    dr.call(this); if (!this.auto || !this.auto.easy) return;
+    rect(0, 18, W, 11, '#0a1a10'); txtFancy('IL YT GUIDA DA SOLO: TU FAI IL TECNICO!', W / 2, 20, 1, '#a8ffc0', '#2ecc71', '#000', 0);
+    if (this.need && Math.floor(T * 3) % 2) {
+      const msg = this.need === 'up' ? (isTouch ? 'TIENI IL DITO GIU\': ALZA LA RALLA' : 'TIENI PREMUTO SU: ALZA LA RALLA')
+        : this.need === 'down' ? (isTouch ? 'TIENI IL DITO GIU\': ABBASSA LA RALLA' : 'TIENI PREMUTO GIU\': ABBASSA LA RALLA')
+        : (isTouch ? 'TOCCA: I DUE PULSANTI INSIEME!' : 'START (O SINISTRA+DESTRA): SGANCIA!');
+      rect(20, 150, W - 40, 20, '#000000c0'); frame(20, 150, W - 40, 20, YEL, 1); txtFancy(msg, W / 2, 156, 1, '#fff6a0', '#ffb000', '#201000', 1);
+    }
+    if (this.ph === 'raise' || (this.ph === 'panel' && this.pstep === 0)) { rect(140, 136, 104, 8, '#333'); rect(141, 137, Math.round(102 * this.ralla), 6, '#ffae00'); txt('RALLA', 136, 137, '#ccc', 1, 'r'); }
+  }; }
+/* --- alta tensione: 7 passaggi invece di 12 (gli altri li fa il collega) --- */
+const EV_SKIP = new Set([2, 4, 5, 6, 9]);
+{ const e = Boss.enter; Boss.enter = function () { e.call(this); if (EASY()) this.gloveLeak = false; }; }
+{ const mo = Boss.makeOpts; Boss.makeOpts = function () {
+    if (EASY() && !this.extra) { let n = 0; while (EV_SKIP.has(this.si)) { this.si++; n++; } if (n) this.fb = { s: 'IL COLLEGA HA FATTO ' + n + (n > 1 ? ' PASSAGGI' : ' PASSAGGIO') + ' PER TE', c: '#7fd0ff', t: 1.4 }; }
+    mo.call(this);
+  }; }
 
 /* ---------- LOOP ---------- */
 function drawBanner(dt) {
