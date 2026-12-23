@@ -4232,7 +4232,7 @@ Boss.helpNow = function () {
 /* ===== v2: CLASSIFICA LIVE (Firebase Realtime Database via REST, nessuna libreria) =====
    Da compilare quando c'e' l'account: indirizzo del database + nome segreto della serata.
    Vuoto = classifica solo sul dispositivo (come prima). */
-const LIVE_DB = '';            // es. 'https://manuport-gioco-default-rtdb.europe-west1.firebasedatabase.app'
+const LIVE_DB = 'https://manuport-gioco-default-rtdb.europe-west1.firebasedatabase.app';            // es. 'https://manuport-gioco-default-rtdb.europe-west1.firebasedatabase.app'
 const LIVE_EVENT = 'serata2026'; // cartella della serata (cambiala per azzerare tutto in un colpo)
 const LIVE_PIN = '1976';       // PIN della pagina admin
 const LIVE_ON = !!LIVE_DB && /^https:/.test(location.href);
@@ -4243,8 +4243,8 @@ async function liveSend(e) {
   try { await fetch(liveUrl(), { method: 'POST', body: JSON.stringify({ n: clean(e.n), s: e.s | 0, k: e.k, m: e.m, t: Date.now() }) }); } catch (err) {}
 }
 async function liveTop(n = 10) {
-  const r = await fetch(liveUrl() + '?orderBy=%22s%22&limitToLast=' + n); const j = await r.json() || {};
-  return Object.entries(j).map(([id, v]) => Object.assign({ id }, v)).sort((a, b) => b.s - a.s);
+  const r = await fetch(liveUrl()); const j = await r.json() || {};
+  return Object.entries(j).map(([id, v]) => Object.assign({ id }, v)).sort((a, b) => b.s - a.s).slice(0, n);
 }
 // con la classifica live tutti scrivono il nome, non solo chi entra nei primi 10 del telefono
 { const fe = Final.enter; Final.enter = function () { fe.call(this); if (LIVE_ON && !PRACTICE) this.top = true; }; }
