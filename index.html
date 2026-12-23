@@ -4378,6 +4378,7 @@ const EV_SKIP = new Set([2, 4, 5, 6, 9]);
 { const mo = Boss.makeOpts; Boss.makeOpts = function () {
     if (EASY() && !this.extra) { let n = 0; while (EV_SKIP.has(this.si)) { this.si++; n++; } if (n) this.fb = { s: 'IL COLLEGA HA FATTO ' + n + (n > 1 ? ' PASSAGGI' : ' PASSAGGIO') + ' PER TE', c: '#7fd0ff', t: 1.4 }; }
     mo.call(this);
+    if (EASY() && !this.extra) { this.opts = shuffle(this.opts.filter(o => o.ok || o.trap).slice(0, 2)); this.osel = 0; }
   }; }
 
 /* ---------- LOOP ---------- */
